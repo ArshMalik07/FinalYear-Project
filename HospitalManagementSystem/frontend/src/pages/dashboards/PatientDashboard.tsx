@@ -125,14 +125,27 @@ const PatientDashboard: React.FC = () => {
   }
 
   const loadAvailability = async () => {
-    if (!newAppt.doctorId || !availDate) return setAvailSlots([])
-    const resp = await api.get(`/patient/availability/${newAppt.doctorId}`, { params: { from: availDate, to: availDate } })
-    const items: Array<{ date: string; slots: string[] }> = resp.data
-    const merged: Array<{ date: string; time: string }> = []
-    items.forEach(it => {
-      ;(it.slots || []).forEach(s => merged.push({ date: it.date, time: s }))
-    })
-    setAvailSlots(merged)
+    if (!newAppt.doctorId || !availDate) {
+      setAvailSlots([])
+      alert('Please select a Doctor (ID) and a Date first.')
+      return
+    }
+    try {
+      const resp = await api.get(`/patient/availability/${newAppt.doctorId}`, { params: { from: availDate, to: availDate } })
+      const items: Array<{ date: string; slots: string[] }> = resp.data
+      const merged: Array<{ date: string; time: string }> = []
+      items.forEach(it => {
+        ;(it.slots || []).forEach(s => merged.push({ date: it.date, time: s }))
+      })
+      setAvailSlots(merged)
+      if (merged.length === 0) {
+        alert('No slots available for the selected date.')
+      }
+    } catch (err: any) {
+      console.error('Failed to load availability', err)
+      setAvailSlots([])
+      alert(err?.response?.data?.message || 'Failed to load availability. Please try again.')
+    }
   }
 
   // Actions
@@ -146,12 +159,19 @@ const PatientDashboard: React.FC = () => {
   }
 
   const createAppointment = async () => {
-    if (!newAppt.doctorId || !newAppt.scheduleAt) return
+    if (!newAppt.doctorId || !newAppt.scheduleAt) {
+      alert('Please provide Doctor ID and Schedule time.')
+      return
+    }
     setApptLoading(true)
     try {
       await api.post('/patient/appointments', newAppt)
       setNewAppt({ doctorId: '', scheduleAt: '' })
       await refreshAppointments()
+      alert('Appointment booked successfully.')
+    } catch (err: any) {
+      console.error('Failed to create appointment', err)
+      alert(err?.response?.data?.message || 'Failed to book appointment. Please check inputs and try again.')
     } finally {
       setApptLoading(false)
     }
@@ -243,7 +263,7 @@ const PatientDashboard: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <input className="border rounded p-2" placeholder="Doctor ID" value={newAppt.doctorId} onChange={e=>setNewAppt({ ...newAppt, doctorId: e.target.value })} />
               <input className="border rounded p-2" type="datetime-local" value={newAppt.scheduleAt} onChange={e=>setNewAppt({ ...newAppt, scheduleAt: e.target.value })} />
-              <button className="px-3 py-2 rounded bg-indigo-600 text-white" disabled={apptLoading} onClick={createAppointment}>{apptLoading? 'Booking...' : 'Book'}</button>
+              <button className="px-3 py-2 rounded bg-indigo-600 text-white disabled:opacity-50" disabled={apptLoading || !newAppt.doctorId || !newAppt.scheduleAt} onClick={createAppointment}>{apptLoading? 'Booking...' : 'Book'}</button>
               <input className="border rounded p-2 md:col-span-3" placeholder="Notes (optional)" value={newAppt.notes || ''} onChange={e=>setNewAppt({ ...newAppt, notes: e.target.value })} />
             </div>
             <div className="mt-4 border-t pt-4">
@@ -252,7 +272,7 @@ const PatientDashboard: React.FC = () => {
                   <label className="block text-xs text-gray-500 mb-1">Check Availability (Date)</label>
                   <input className="border rounded p-2" type="date" value={availDate} onChange={e=>setAvailDate(e.target.value)} />
                 </div>
-                <button className="px-3 py-2 rounded border" onClick={loadAvailability}>Load Slots</button>
+                <button className="px-3 py-2 rounded border disabled:opacity-50" disabled={!newAppt.doctorId || !availDate} onClick={loadAvailability}>Load Slots</button>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 {availSlots.map((s, idx) => (

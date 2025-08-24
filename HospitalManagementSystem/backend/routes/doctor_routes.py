@@ -1,5 +1,6 @@
 from flask import Blueprint, request, jsonify, current_app
-from flask_jwt_extended import get_jwt_identity
+from flask_jwt_extended import get_jwt_identity, get_jwt
+
 from utils import role_required, to_object_id
 from datetime import datetime
 
@@ -11,7 +12,13 @@ doctor_bp = Blueprint("doctor", __name__)
 def list_doctor_appointments():
     db = current_app.db
     uid = get_jwt_identity()
-    items = list(db["appointments"].find({"doctorId": to_object_id(uid)}).sort("scheduleAt", 1))
+    claims = get_jwt()
+    role = claims.get("role")
+    # Admin can view appointments for any doctor using ?doctorId=
+    target_doctor_id = request.args.get("doctorId") if role == "admin" else None
+    doctor_oid = to_object_id(target_doctor_id) if target_doctor_id else to_object_id(uid)
+    items = list(db["appointments"].find({"doctorId": doctor_oid}).sort("scheduleAt", 1))
+
     for it in items:
         it["id"] = str(it.pop("_id"))
         it["patientId"] = str(it["patientId"]) if it.get("patientId") else None
@@ -26,10 +33,16 @@ def list_doctor_appointments():
 def update_appointment_status(appointment_id: str):
     db = current_app.db
     uid = get_jwt_identity()
+    claims = get_jwt()
+    role = claims.get("role")
     status = request.get_json(force=True).get("status")
     if status not in ["scheduled", "completed", "cancelled"]:
         return jsonify({"message": "Invalid status"}), 400
-    db["appointments"].update_one({"_id": to_object_id(appointment_id), "doctorId": to_object_id(uid)}, {"$set": {"status": status}})
+    query = {"_id": to_object_id(appointment_id)}
+    # Only restrict by doctorId for non-admins
+    if role != "admin":
+        query["doctorId"] = to_object_id(uid)
+    db["appointments"].update_one(query, {"$set": {"status": status}})
     return jsonify({"message": "Updated"})
 
 
@@ -61,15 +74,20 @@ def create_prescription():
 def set_availability():
     db = current_app.db
     uid = get_jwt_identity()
+    claims = get_jwt()
+    role = claims.get("role")
     payload = request.get_json(force=True)
     # Supports single day upsert: { date: 'YYYY-MM-DD', slots: ['09:00','09:30', ...] }
     date_str = payload.get("date")
     slots = payload.get("slots", [])
     if not date_str or not isinstance(slots, list):
         return jsonify({"message": "date and slots[] required"}), 400
+    # Admin can set availability for a specific doctorId passed in payload
+    target_doctor_id = payload.get("doctorId") if role == "admin" else None
+    doctor_oid = to_object_id(target_doctor_id) if target_doctor_id else to_object_id(uid)
     db["availabilities"].update_one(
-        {"doctorId": to_object_id(uid), "date": date_str},
-        {"$set": {"slots": slots, "updatedAt": datetime.utcnow()}, "$setOnInsert": {"doctorId": to_object_id(uid), "date": date_str, "createdAt": datetime.utcnow()}},
+        {"doctorId": doctor_oid, "date": date_str},
+        {"$set": {"slots": slots, "updatedAt": datetime.utcnow()}, "$setOnInsert": {"doctorId": doctor_oid, "date": date_str, "createdAt": datetime.utcnow()}},
         upsert=True,
     )
     return jsonify({"message": "Availability saved"})
@@ -80,12 +98,18 @@ def set_availability():
 def get_availability():
     db = current_app.db
     uid = get_jwt_identity()
+    claims = get_jwt()
+    role = claims.get("role")
     start = request.args.get("from")
     end = request.args.get("to")
-    query = {"doctorId": to_object_id(uid)}
+    # Admin can query a specific doctor using ?doctorId=
+    target_doctor_id = request.args.get("doctorId") if role == "admin" else None
+    doctor_oid = to_object_id(target_doctor_id) if target_doctor_id else to_object_id(uid)
+    query = {"doctorId": doctor_oid}
     if start and end:
         query["date"] = {"$gte": start, "$lte": end}
     items = list(db["availabilities"].find(query).sort("date", 1))
+
     for it in items:
         it["id"] = str(it.pop("_id"))
         it["doctorId"] = str(it["doctorId"]) if it.get("doctorId") else None
@@ -108,7 +132,13 @@ def get_patient_profile(patient_id: str):
 def list_my_patients():
     db = current_app.db
     uid = to_object_id(get_jwt_identity())
-    appts = list(db["appointments"].find({"doctorId": uid}, {"patientId": 1}))
+    claims = get_jwt()
+    role = claims.get("role")
+    # Admin can list patients for a particular doctor using ?doctorId=
+    target_doctor_id = request.args.get("doctorId") if role == "admin" else None
+    doctor_oid = to_object_id(target_doctor_id) if target_doctor_id else uid
+    appts = list(db["appointments"].find({"doctorId": doctor_oid}, {"patientId": 1}))
+
     patient_ids = sorted(list({a.get("patientId") for a in appts if a.get("patientId")}))
     patients = list(db["users"].find({"_id": {"$in": patient_ids}}, {"passwordHash": 0}).sort("fullName", 1))
     for p in patients:

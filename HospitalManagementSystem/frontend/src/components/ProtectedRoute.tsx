@@ -13,10 +13,14 @@ const ProtectedRoute: React.FC<Props> = ({ children, roles }) => {
   if (!accessToken || !user) {
     return <Navigate to="/login" replace />
   }
+  // Admin bypass: admins can access all protected routes
+  if (user.role === 'admin') {
+    return <>{children}</>
+  }
   if (roles && !roles.includes(user.role)) {
     return <Navigate to="/" replace />
   }
   return <>{children}</>
 }
 
-export default ProtectedRoute 
+export default ProtectedRoute

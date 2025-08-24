@@ -12,3 +12,13 @@ api.interceptors.request.use((config: any) => {
   }
   return config
 }) 
+
+// Unified error handling
+api.interceptors.response.use(
+  (res) => res,
+  (error) => {
+    // Normalize error message
+    const msg = error?.response?.data?.message || error?.message || 'Request failed'
+    return Promise.reject(new Error(msg))
+  }
+)
