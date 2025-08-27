@@ -42,7 +42,7 @@ const RegisterPage: React.FC = () => {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-100 via-purple-50 to-white px-4">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-lg p-8">
+      <div className="w-full max-w-md card card-hover">
         {/* Branding */}
         <div className="text-center mb-6">
           <div className="text-indigo-700 text-3xl font-bold">
@@ -61,7 +61,7 @@ const RegisterPage: React.FC = () => {
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
           <input
-            className="w-full border rounded-lg p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+            className="input"
             placeholder="Full name"
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
@@ -69,7 +69,7 @@ const RegisterPage: React.FC = () => {
           />
 
           <input
-            className="w-full border rounded-lg p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+            className="input"
             type="email"
             placeholder="Email address"
             value={email}
@@ -78,7 +78,7 @@ const RegisterPage: React.FC = () => {
           />
 
           <input
-            className="w-full border rounded-lg p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+            className="input"
             type="password"
             placeholder="Password"
             value={password}
@@ -88,7 +88,7 @@ const RegisterPage: React.FC = () => {
 
           {/* Role Dropdown */}
           <select
-            className="w-full border rounded-lg p-3 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none"
+            className="input bg-white"
             value={role}
             onChange={(e) => setRole(e.target.value as Role)}
           >
@@ -102,13 +102,13 @@ const RegisterPage: React.FC = () => {
           {/* Age & Gender */}
           <div className="grid grid-cols-2 gap-3">
             <input
-              className="border rounded-lg p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+              className="input"
               placeholder="Age (optional)"
               value={age}
               onChange={(e) => setAge(e.target.value)}
             />
             <input
-              className="border rounded-lg p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+              className="input"
               placeholder="Gender (optional)"
               value={gender}
               onChange={(e) => setGender(e.target.value)}
@@ -121,10 +121,7 @@ const RegisterPage: React.FC = () => {
             </div>
           )}
 
-          <button
-            disabled={loading}
-            className="w-full bg-indigo-600 text-white rounded-lg p-3 text-sm font-medium hover:bg-indigo-700 transition disabled:opacity-70"
-          >
+          <button disabled={loading} className="btn-primary w-full">
             {loading ? "Creating Account..." : "Register"}
           </button>
         </form>

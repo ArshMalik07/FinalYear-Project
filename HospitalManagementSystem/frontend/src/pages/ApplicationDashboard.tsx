@@ -8,10 +8,7 @@ const Card: React.FC<{ title: string; desc: string; to: string }> = ({
   desc,
   to,
 }) => (
-  <Link
-    to={to}
-    className="block rounded-xl border bg-white p-6 hover:shadow-lg transition"
-  >
+  <Link to={to} className="block card card-hover border">
     <div className="text-lg font-semibold mb-2 text-indigo-700">{title}</div>
     <div className="text-sm text-gray-600 leading-relaxed">{desc}</div>
   </Link>
@@ -37,27 +34,29 @@ const ApplicationDashboard: React.FC = () => {
     <div className="min-h-[80vh] bg-gray-50">
       <div className="max-w-6xl mx-auto px-4 py-10">
         {/* Hero Section */}
-        <div className="rounded-2xl bg-gradient-to-r from-indigo-700 to-purple-700 p-10 text-white shadow-lg">
+        <div className="rounded-2xl brand-gradient p-10 text-white shadow-lg">
           <h1 className="text-3xl md:text-4xl font-bold">
             Welcome to Accha Hospital
           </h1>
           <p className="text-white/90 mt-3 text-lg max-w-3xl">
             Trusted healthcare platform bringing together{" "}
-            <span className="font-semibold">patients, doctors, diagnostics,</span>{" "}
+            <span className="font-semibold">
+              patients, doctors, diagnostics,
+            </span>{" "}
             and <span className="font-semibold">pharmacy</span> under one roof.
             Powered by AI for smarter health decisions.
           </p>
           <div className="mt-6 flex gap-3 flex-wrap">
             <button
               onClick={goToPortal}
-              className="px-6 py-3 rounded-lg bg-white text-indigo-700 font-medium shadow-md hover:bg-gray-100"
+              className="btn-primary !bg-white !text-indigo-700 hover:!bg-white"
             >
               {user ? "Go to My Portal" : "Get Started"}
             </button>
             {!user && (
               <Link
                 to="/register"
-                className="px-6 py-3 rounded-lg border border-white/80 text-white font-medium hover:bg-white/10"
+                className="btn-secondary !bg-white/10 !text-white !border-white/20 hover:!bg-white/20"
               >
                 Register Now
               </Link>
@@ -71,22 +70,29 @@ const ApplicationDashboard: React.FC = () => {
             Why Choose Accha Hospital?
           </h2>
           <div className="grid md:grid-cols-3 gap-6">
-            <div className="rounded-xl bg-white p-6 shadow-sm text-center">
+            <div className="card text-center">
               <h3 className="font-semibold text-indigo-700 mb-2">24/7 Care</h3>
               <p className="text-sm text-gray-600">
-                Emergency and routine care available anytime with our dedicated team.
+                Emergency and routine care available anytime with our dedicated
+                team.
               </p>
             </div>
-            <div className="rounded-xl bg-white p-6 shadow-sm text-center">
-              <h3 className="font-semibold text-indigo-700 mb-2">Trusted Doctors</h3>
+            <div className="card text-center">
+              <h3 className="font-semibold text-indigo-700 mb-2">
+                Trusted Doctors
+              </h3>
               <p className="text-sm text-gray-600">
-                Experienced specialists providing world-class treatment with compassion.
+                Experienced specialists providing world-class treatment with
+                compassion.
               </p>
             </div>
-            <div className="rounded-xl bg-white p-6 shadow-sm text-center">
-              <h3 className="font-semibold text-indigo-700 mb-2">Advanced Technology</h3>
+            <div className="card text-center">
+              <h3 className="font-semibold text-indigo-700 mb-2">
+                Advanced Technology
+              </h3>
               <p className="text-sm text-gray-600">
-                AI-powered diagnosis and modern equipment for accurate healthcare.
+                AI-powered diagnosis and modern equipment for accurate
+                healthcare.
               </p>
             </div>
           </div>
@@ -119,7 +125,7 @@ const ApplicationDashboard: React.FC = () => {
             desc="Complete control over users, analytics, hospital workflow, and system settings."
             to="/login"
           />
-          <div className="rounded-xl border bg-white p-6 shadow-sm">
+          <div className="card">
             <div className="text-lg font-semibold mb-2 text-indigo-700">
               AI Features
             </div>
@@ -132,12 +138,15 @@ const ApplicationDashboard: React.FC = () => {
         </div>
 
         {/* Health & Wellness Section */}
-        <div className="mt-14 bg-white rounded-2xl shadow p-8">
+        <div className="mt-14 card">
           <h2 className="text-2xl font-bold text-gray-800 mb-4 text-center">
             Health & Wellness Tips
           </h2>
           <ul className="grid md:grid-cols-2 gap-4 text-sm text-gray-700 list-disc pl-5">
-            <li>Maintain a balanced diet rich in fruits, vegetables, and whole grains.</li>
+            <li>
+              Maintain a balanced diet rich in fruits, vegetables, and whole
+              grains.
+            </li>
             <li>Stay hydrated — drink at least 8 glasses of water daily.</li>
             <li>Exercise for at least 30 minutes, 5 days a week.</li>
             <li>Get regular health check-ups and screenings.</li>
@@ -150,10 +159,14 @@ const ApplicationDashboard: React.FC = () => {
 
         {/* Emergency Contact Section */}
         <div className="mt-14 text-center">
-          <h2 className="text-xl font-bold text-gray-800">Emergency Helpline</h2>
+          <h2 className="text-xl font-bold text-gray-800">
+            Emergency Helpline
+          </h2>
           <p className="mt-2 text-gray-600">
             Call our 24/7 emergency number:{" "}
-            <span className="font-semibold text-indigo-700">+91 98765 43210</span>
+            <span className="font-semibold text-indigo-700">
+              +91 98765 43210
+            </span>
           </p>
           <p className="text-gray-600">
             For ambulance service, dial:{" "}

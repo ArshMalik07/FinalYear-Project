@@ -21,7 +21,9 @@ const LoginPage: React.FC = () => {
       dispatch(setCredentials(res.data));
       navigate("/");
     } catch (err: any) {
-      setError(err?.response?.data?.message || "Login failed. Please try again.");
+      setError(
+        err?.response?.data?.message || "Login failed. Please try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -29,10 +31,12 @@ const LoginPage: React.FC = () => {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-100 via-purple-50 to-white px-4">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-lg p-8">
+      <div className="w-full max-w-md card card-hover">
         {/* Hospital Branding */}
         <div className="text-center mb-6">
-          <div className="text-indigo-700 text-3xl font-bold">🏥 Accha Hospital</div>
+          <div className="text-indigo-700 text-3xl font-bold">
+            🏥 Accha Hospital
+          </div>
           <p className="text-gray-500 text-sm mt-1">
             Your trusted healthcare partner
           </p>
@@ -46,7 +50,7 @@ const LoginPage: React.FC = () => {
         {/* Form */}
         <form onSubmit={handleLogin} className="space-y-4">
           <input
-            className="w-full border rounded-lg p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+            className="input"
             type="email"
             placeholder="Enter your email"
             value={email}
@@ -55,7 +59,7 @@ const LoginPage: React.FC = () => {
           />
 
           <input
-            className="w-full border rounded-lg p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+            className="input"
             type="password"
             placeholder="Enter your password"
             value={password}
@@ -69,17 +73,17 @@ const LoginPage: React.FC = () => {
             </div>
           )}
 
-          <button
-            disabled={loading}
-            className="w-full bg-indigo-600 text-white rounded-lg p-3 text-sm font-medium hover:bg-indigo-700 transition disabled:opacity-70"
-          >
+          <button disabled={loading} className="btn-primary w-full">
             {loading ? "Signing in..." : "Login"}
           </button>
         </form>
 
         {/* Extra Links */}
         <div className="flex justify-between items-center mt-4 text-sm">
-          <Link to="/forgot-password" className="text-indigo-600 hover:underline">
+          <Link
+            to="/forgot-password"
+            className="text-indigo-600 hover:underline"
+          >
             Forgot Password?
           </Link>
           <Link to="/register" className="text-indigo-600 hover:underline">
@@ -90,7 +94,8 @@ const LoginPage: React.FC = () => {
         {/* Health Conscious Note */}
         <div className="mt-6 text-xs text-gray-500 text-center border-t pt-4">
           💡 <span className="font-medium">Health Tip:</span> A strong password
-          keeps your account and medical records safe. Use at least 8 characters with numbers & symbols.
+          keeps your account and medical records safe. Use at least 8 characters
+          with numbers & symbols.
         </div>
       </div>
     </div>

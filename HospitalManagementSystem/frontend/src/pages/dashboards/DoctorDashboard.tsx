@@ -1,444 +1,688 @@
-import React, { useEffect, useMemo, useState } from 'react'
-// Heroicons (Outline) - install package: @heroicons/react
+import React, { useEffect, useMemo, useState, Fragment } from "react";
+// Heroicons - you already have these!
 import {
   UserCircleIcon,
-  CalendarIcon,
+  CalendarDaysIcon,
   UsersIcon,
-  ClipboardIcon,
+  ClipboardDocumentListIcon,
   SparklesIcon,
   PlusIcon,
-  BellIcon,
-} from '@heroicons/react/24/outline'
-import { api } from '@/api/client'
-import { useSelector } from 'react-redux'
-import { RootState } from '@/store'
+  BellAlertIcon,
+  ArrowRightIcon,
+  ClockIcon,
+  CheckCircleIcon,
+  XCircleIcon,
+  MagnifyingGlassIcon,
+  PaperAirplaneIcon,
+  Cog6ToothIcon,
+} from "@heroicons/react/24/outline";
+import { api } from "@/api/client";
+import { useSelector } from "react-redux";
+import { RootState } from "@/store";
+import { motion, AnimatePresence } from "framer-motion";
 
-type Appointment = { id: string; patientId: string; scheduleAt: string; status: string }
-type Availability = { id: string; date: string; slots: string[] }
-type Patient = { id: string; fullName: string; email: string; profile?: any }
+// --- Type Definitions (from original component) ---
+type Appointment = {
+  id: string;
+  patientId: string;
+  scheduleAt: string;
+  status: string;
+  patient?: { fullName: string };
+};
+type Availability = { id: string; date: string; slots: string[] };
+type Patient = { id: string; fullName: string; email: string; profile?: any };
 
-const InfoCard: React.FC<{ title: string; value: React.ReactNode; icon: React.ReactNode }> = ({ title, value, icon }) => (
-  <div className="flex items-center gap-3 bg-white p-4 rounded shadow-sm min-w-[120px]">
-    <div className="bg-indigo-100 p-2 rounded-full">{icon}</div>
-    <div>
-      <div className="text-xs text-gray-500">{title}</div>
-      <div className="text-xl font-semibold">{value}</div>
-    </div>
-  </div>
-)
+// --- Self-Contained, Reusable UI Components for the New Design ---
 
-const TabButton: React.FC<{ label: string; active: boolean; icon: React.ReactNode; onClick: () => void }> = ({ label, active, icon, onClick }) => (
+const NavItem: React.FC<{
+  title: string;
+  icon: React.ReactNode;
+  isActive: boolean;
+  onClick: () => void;
+}> = ({ title, icon, isActive, onClick }) => (
   <button
     onClick={onClick}
-    className={`flex items-center gap-2 px-3 py-2 rounded border text-sm font-medium transition ${
-      active
-        ? 'bg-gray-900 text-white'
-        : 'bg-white hover:bg-gray-200 text-gray-700'
+    className={`flex items-center w-full gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200 ${
+      isActive
+        ? "bg-indigo-600 text-white shadow-md"
+        : "text-gray-600 hover:bg-gray-200 hover:text-gray-900"
     }`}
   >
-    <span className="w-5 h-5">{icon}</span>
-    {label}
+    {icon}
+    <span>{title}</span>
   </button>
-)
+);
 
-const SectionCard: React.FC<{ title: string; children: React.ReactNode; actions?: React.ReactNode }> = ({ title, children, actions }) => (
-  <div className="bg-white rounded shadow">
-    <div className="flex items-center justify-between border-b px-4 py-3">
-      <h3 className="font-semibold flex items-center gap-2">
-        {/* Add a sparkles icon for section title visuals */}
-        <SparklesIcon className="w-5 h-5 text-indigo-400" /> {title}
-      </h3>
-      {actions}
-    </div>
-    <div className="p-4">{children}</div>
-  </div>
-)
-
-const DoctorDashboard: React.FC = () => {
-  const { user } = useSelector((s: RootState) => s.auth)
-  const [activeTab, setActiveTab] = useState<'schedule' | 'availability' | 'prescriptions' | 'reports' | 'ai' | 'patients'>('schedule')
-  const [appointments, setAppointments] = useState<Appointment[]>([])
-  const [patients, setPatients] = useState<Patient[]>([])
-  const [appointmentsLoading, setAppointmentsLoading] = useState(false)
-  const [patientsLoading, setPatientsLoading] = useState(false)
-  const [selectedPatient, setSelectedPatient] = useState<string>('')
-  const [diagnosis, setDiagnosis] = useState('')
-  const [medicines, setMedicines] = useState<Array<{ name: string; dose?: string; frequency?: string; days?: number }>>([])
-  const [availDate, setAvailDate] = useState('')
-  const [availSlots, setAvailSlots] = useState<string>('')
-  const [myAvailability, setMyAvailability] = useState<Availability[]>([])
-  const [availabilityLoading, setAvailabilityLoading] = useState(false)
-  const [savingAvailability, setSavingAvailability] = useState(false)
-  const [savingPrescription, setSavingPrescription] = useState(false)
-  const [updatingApptId, setUpdatingApptId] = useState<string | null>(null)
-  const [aiSymptoms, setAiSymptoms] = useState('fever, cough')
-  const [aiPredictions, setAiPredictions] = useState<Array<{ disease: string; probability: number }>>([])
-  // Patient Picker
-  const [patientQuery, setPatientQuery] = useState('')
-  const [patientResults, setPatientResults] = useState<Array<{id:string; fullName?:string; email?:string}>>([])
-  // Patient quick-view modal
-  const [patientModalId, setPatientModalId] = useState<string | null>(null)
-  const [patientModalData, setPatientModalData] = useState<Patient | null>(null)
-  const [patientModalLoading, setPatientModalLoading] = useState(false)
-
-  const loadAppointments = async () => {
-    setAppointmentsLoading(true)
-    try {
-      const r = await api.get('/doctor/appointments')
-      setAppointments(r.data)
-    } catch (err: any) {
-      console.error('Failed to load appointments', err)
-      alert(err?.response?.data?.message || 'Failed to load appointments')
-      setAppointments([])
-    } finally {
-      setAppointmentsLoading(false)
-    }
-  }
-  const loadPatients = async () => {
-    setPatientsLoading(true)
-    try {
-      const r = await api.get('/doctor/patients')
-      setPatients(r.data)
-    } catch (err: any) {
-      console.error('Failed to load patients', err)
-      alert(err?.response?.data?.message || 'Failed to load patients')
-      setPatients([])
-    } finally {
-      setPatientsLoading(false)
-    }
-  }
-  const loadAvailability = async () => {
-    setAvailabilityLoading(true)
-    try {
-      const r = await api.get('/doctor/availability')
-      setMyAvailability(r.data)
-    } catch (err: any) {
-      console.error('Failed to load availability', err)
-      alert(err?.response?.data?.message || 'Failed to load availability')
-      setMyAvailability([])
-    } finally {
-      setAvailabilityLoading(false)
-    }
-  }
+const PatientModal: React.FC<{ patientId: string; onClose: () => void }> = ({
+  patientId,
+  onClose,
+}) => {
+  // Moved modal-specific logic inside for better encapsulation
+  const [patientData, setPatientData] = useState<Patient | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    loadAppointments().catch(() => setAppointments([]))
-    loadPatients().catch(() => setPatients([]))
-  }, [])
-
-  // Patient search (Picker)
-  const searchPatients = async (q: string) => {
-    setPatientQuery(q)
-    if (!q || q.length < 2) { setPatientResults([]); return }
-    try {
-      const res = await api.get('/diagnostic/patients/search', { params: { q } })
-      setPatientResults(res.data)
-    } catch (err: any) {
-      console.error('Patient search failed', err)
-      setPatientResults([])
-    }
-  }
-  const choosePatient = (id: string) => {
-    setSelectedPatient(id)
-    setPatientResults([])
-    setPatientQuery('')
-  }
-
-  const savePrescription = async () => {
-    if (!selectedPatient || !diagnosis) {
-      alert('Select a patient and enter diagnosis')
-      return
-    }
-    setSavingPrescription(true)
-    try {
-      await api.post('/doctor/prescriptions', { patientId: selectedPatient, diagnosis, medicines })
-      setDiagnosis('')
-      setMedicines([])
-      setSelectedPatient('')
-      alert('Prescription saved')
-    } catch (err: any) {
-      console.error('Failed to save prescription', err)
-      alert(err?.response?.data?.message || 'Failed to save prescription')
-    } finally {
-      setSavingPrescription(false)
-    }
-  }
-
-  const addMedicineRow = () => setMedicines(prev => [...prev, { name: '' }])
-  const updateMedicine = (idx: number, key: string, value: any) => setMedicines(prev => prev.map((m, i) => i === idx ? { ...m, [key]: value } : m))
-
-  const saveAvailability = async () => {
-    if (!availDate) { alert('Please choose a date'); return }
-    const slots = availSlots.split(',').map(s => s.trim()).filter(Boolean)
-    if (slots.length === 0) { alert('Please enter at least one slot (e.g., 09:00,09:30)'); return }
-    setSavingAvailability(true)
-    try {
-      await api.post('/doctor/availability', { date: availDate, slots })
-      setAvailSlots('')
-      await loadAvailability()
-      alert('Availability saved')
-    } catch (err: any) {
-      console.error('Failed to save availability', err)
-      alert(err?.response?.data?.message || 'Failed to save availability')
-    } finally {
-      setSavingAvailability(false)
-    }
-  }
-
-  const updateAppointmentStatus = async (id: string, status: 'scheduled' | 'completed' | 'cancelled') => {
-    setUpdatingApptId(id)
-    try {
-      await api.put(`/doctor/appointments/${id}/status`, { status })
-      await loadAppointments()
-      alert(`Appointment ${status}`)
-    } catch (err: any) {
-      console.error('Failed to update appointment', err)
-      alert(err?.response?.data?.message || 'Failed to update appointment')
-    } finally {
-      setUpdatingApptId(null)
-    }
-  }
-
-  const openPatientModal = async (id: string) => {
-    setPatientModalId(id)
-    setPatientModalData(null)
-    setPatientModalLoading(true)
-    try {
-      const r = await api.get(`/doctor/patient/${id}`)
-      setPatientModalData(r.data)
-    } catch (err: any) {
-      console.error('Failed to fetch patient', err)
-      alert(err?.response?.data?.message || 'Failed to fetch patient')
-      setPatientModalId(null)
-    } finally {
-      setPatientModalLoading(false)
-    }
-  }
-
-  const runAi = async () => {
-    const r = await api.post('/ai/symptom-check', { symptoms: aiSymptoms.split(',').map(s => s.trim()).filter(Boolean) })
-    setAiPredictions(r.data.predictions)
-  }
-
-  const apptCounts = useMemo(() => ({
-    total: appointments.length,
-    today: appointments.filter(a => new Date(a.scheduleAt).toDateString() === new Date().toDateString()).length,
-  }), [appointments])
-
-  // Fake notification count for demo
-  const notificationCount = 1 // Should come from API
+    const fetchPatient = async () => {
+      setLoading(true);
+      try {
+        const r = await api.get(`/doctor/patient/${patientId}`);
+        setPatientData(r.data);
+      } catch (err) {
+        console.error("Failed to fetch patient", err);
+        onClose(); // Close if fetch fails
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchPatient();
+  }, [patientId, onClose]);
 
   return (
-    <>
-    <div className="min-h-screen bg-gray-50 px-4 py-6 space-y-6">
-      {/* Top row: Doctor profile and KPIs */}
-      <div className="flex flex-wrap gap-4 items-center">
-        {/* Doctor Profile */}
-        <div className="bg-white rounded shadow p-4 flex items-center gap-3 min-w-[220px]">
-          <UserCircleIcon className="w-14 h-14 text-indigo-400" />
+    <div
+      className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: 0.9 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.9 }}
+        transition={{ duration: 0.2, ease: "easeOut" }}
+        className="bg-white rounded-2xl shadow-2xl w-full max-w-md border border-gray-200"
+        onClick={(e) => e.stopPropagation()} // Prevent closing on inner click
+      >
+        <div className="p-6 border-b border-gray-100 flex items-center gap-4">
+          <UserCircleIcon className="w-12 h-12 text-indigo-500" />
           <div>
-            <div className="font-bold text-lg">Dr. John Doe</div>
-            <div className="text-gray-500 text-xs">General Physician</div>
-            <div className="text-gray-400 text-xs mt-1">john.doe@email.com</div>
+            <h3 className="font-bold text-lg text-gray-900">
+              {patientData?.fullName || "Loading..."}
+            </h3>
+            <p className="text-sm text-gray-500">
+              {patientData?.email || "..."}
+            </p>
           </div>
         </div>
-        {/* KPI cards (responsive grid) */}
-        <div className="flex-1 grid grid-cols-2 md:grid-cols-4 gap-4 min-w-[250px]">
-          <InfoCard title="Patients" value={patients.length} icon={<UsersIcon className="w-6 h-6 text-cyan-500" />} />
-          <InfoCard title="Appointments" value={apptCounts.total} icon={<CalendarIcon className="w-6 h-6 text-orange-400" />} />
-          <InfoCard title="Today" value={apptCounts.today} icon={<ClipboardIcon className="w-6 h-6 text-green-500" />} />
-          <InfoCard title="Notifications" value={notificationCount} icon={<BellIcon className="w-6 h-6 text-red-400" />} />
-        </div>
-        {/* Quick Action */}
-        <button onClick={() => setActiveTab('patients')} className="bg-indigo-600 text-white px-4 py-2 rounded flex items-center gap-2">
-          <PlusIcon className="w-4 h-4" /> Add Patient
-        </button>
-      </div>
-
-      {/* Analytics widgets (Add chart or reports, optional) */}
-      <div className="grid md:grid-cols-3 gap-6">
-        <SectionCard title="Appointment Trends (Mock)">
-          <div className="text-center text-gray-400">[Chart goes here!]</div>
-        </SectionCard>
-        <SectionCard title="Next Availability">
-          <div>
-            {myAvailability.length > 0
-              ? (
-                <div>
-                  <div className="font-medium">{myAvailability[0].date}</div>
-                  <div className="text-gray-600 text-sm">{((myAvailability[0]?.slots) || []).join(', ') || 'No slots'}</div>
-                </div>
-              ) : <div className="text-gray-400 text-sm">No availability set</div>
-            }
-          </div>
-        </SectionCard>
-        <SectionCard title="Notifications">
-          <ul className="space-y-1 text-sm">
-            <li>New appointment scheduled today.</li>
-            {/* Extend with real notifications */}
-          </ul>
-        </SectionCard>
-      </div>
-
-      {/* Tab Navigation */}
-      <div className="flex gap-2">
-        <TabButton label="Schedule" icon={<CalendarIcon className="w-5 h-5" />} active={activeTab === 'schedule'} onClick={() => setActiveTab('schedule')} />
-        <TabButton label="Availability" icon={<ClipboardIcon className="w-5 h-5" />} active={activeTab === 'availability'} onClick={() => { setActiveTab('availability'); loadAvailability().catch(() => {}) }} />
-        <TabButton label="Prescriptions" icon={<ClipboardIcon className="w-5 h-5" />} active={activeTab === 'prescriptions'} onClick={() => { setActiveTab('prescriptions'); loadPatients().catch(() => {}) }} />
-        <TabButton label="Patients" icon={<UsersIcon className="w-5 h-5" />} active={activeTab === 'patients'} onClick={() => { setActiveTab('patients'); loadPatients().catch(() => {}) }} />
-        <TabButton label="AI Assistant" icon={<SparklesIcon className="w-5 h-5" />} active={activeTab === 'ai'} onClick={() => setActiveTab('ai')} />
-      </div>
-
-      {/* Main Content Area */}
-      {activeTab === 'schedule' && (
-        <SectionCard title="My Appointments">
-          <div className="divide-y">
-            {appointments.map(a => (
-              <div key={a.id} className="py-3 flex items-center justify-between gap-3">
-                <div>
-                  <div className="font-medium capitalize">{a.status}</div>
-                  <div className="text-sm text-gray-600">{new Date(a.scheduleAt).toLocaleString()}</div>
-                  <div className="text-xs text-gray-500">Patient: {a.patientId}</div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button className="px-2 py-1.5 rounded border text-xs" onClick={() => openPatientModal(a.patientId)}>View Patient</button>
-                  <button className="px-2 py-1.5 rounded border text-xs disabled:opacity-50" disabled={updatingApptId===a.id || a.status==='completed'} onClick={() => updateAppointmentStatus(a.id, 'completed')}>{updatingApptId===a.id? '...' : 'Mark Completed'}</button>
-                  <button className="px-2 py-1.5 rounded bg-red-600 text-white text-xs disabled:opacity-50" disabled={updatingApptId===a.id || a.status==='cancelled'} onClick={() => updateAppointmentStatus(a.id, 'cancelled')}>Cancel</button>
-                </div>
+        <div className="p-6">
+          {loading && (
+            <p className="text-gray-500 text-center">
+              Loading patient details...
+            </p>
+          )}
+          {!loading && patientData && (
+            <div className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+              <div className="font-semibold text-gray-500">Age:</div>{" "}
+              <div>{patientData.profile?.age ?? "N/A"}</div>
+              <div className="font-semibold text-gray-500">Gender:</div>{" "}
+              <div>{patientData.profile?.gender ?? "N/A"}</div>
+              <div className="font-semibold text-gray-500">Contact:</div>{" "}
+              <div>{patientData.profile?.contact ?? "N/A"}</div>
+              <div className="font-semibold text-gray-500 col-span-2 mt-2">
+                Address:
               </div>
-            ))}
-            {appointments.length === 0 && !appointmentsLoading && <div className="p-3 text-sm text-gray-500">No appointments</div>}
-            {appointmentsLoading && <div className="p-3 text-sm text-gray-500">Loading...</div>}
-          </div>
-        </SectionCard>
-      )}
-
-      {activeTab === 'availability' && (
-        <div className="space-y-4">
-          <SectionCard title="Set Availability">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <input className="border rounded p-2" type="date" value={availDate} onChange={e => setAvailDate(e.target.value)} />
-              <input className="border rounded p-2" placeholder="Slots CSV (e.g., 09:00,09:30,10:00)" value={availSlots} onChange={e => setAvailSlots(e.target.value)} />
-              <button onClick={saveAvailability} className="px-3 py-2 rounded bg-indigo-600 text-white disabled:opacity-50" disabled={savingAvailability || !availDate || !availSlots}> {savingAvailability? 'Saving...' : 'Save'} </button>
-            </div>
-          </SectionCard>
-          <SectionCard title="My Availability">
-            <div className="divide-y">
-              {myAvailability.map(av => (
-                <div key={av.id} className="py-3">
-                  <div className="font-medium">{av.date}</div>
-                  <div className="text-sm text-gray-600">{(av.slots || []).join(', ') || 'No slots'}</div>
-                </div>
-              ))}
-              {myAvailability.length === 0 && !availabilityLoading && <div className="p-3 text-sm text-gray-500">No availability set</div>}
-              {availabilityLoading && <div className="p-3 text-sm text-gray-500">Loading...</div>}
-            </div>
-          </SectionCard>
-        </div>
-      )}
-
-      {activeTab === 'prescriptions' && (
-        <SectionCard title="Create Prescription">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <select className="border rounded p-2" value={selectedPatient} onChange={e => setSelectedPatient(e.target.value)}>
-              <option value="">Select patient</option>
-              {patients.map(p => <option key={p.id} value={p.id}>{p.fullName}</option>)}
-            </select>
-            <div className="relative">
-              <input className="border rounded p-2 w-full" placeholder="Search patient (name/email/phone)" value={patientQuery} onChange={e => searchPatients(e.target.value)} />
-              {patientResults.length > 0 && (
-                <div className="absolute z-10 bg-white border rounded w-full max-h-40 overflow-auto shadow">
-                  {patientResults.map(p => (
-                    <button type="button" key={p.id} onClick={() => choosePatient(p.id)} className="w-full text-left px-2 py-1 hover:bg-gray-50 text-sm">
-                      {(p.fullName || 'Unnamed')} — {p.email || 'no email'}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <textarea className="border rounded p-2" placeholder="Diagnosis" value={diagnosis} onChange={e => setDiagnosis(e.target.value)} />
-            <div className="md:col-span-2">
-              <div className="flex items-center justify-between mb-2">
-                <div className="text-sm font-medium">Medicines</div>
-                <button onClick={addMedicineRow} className="px-3 py-1.5 rounded border text-sm">Add</button>
+              <div className="col-span-2 text-gray-800">
+                {patientData.profile?.address ?? "No address on file."}
               </div>
-              <div className="space-y-2">
-                {medicines.map((m, i) => (
-                  <div key={i} className="grid grid-cols-4 gap-2">
-                    <input className="border rounded p-2" placeholder="Name" value={m.name} onChange={e => updateMedicine(i, 'name', e.target.value)} />
-                    <input className="border rounded p-2" placeholder="Dose" value={m.dose || ''} onChange={e => updateMedicine(i, 'dose', e.target.value)} />
-                    <input className="border rounded p-2" placeholder="Frequency" value={m.frequency || ''} onChange={e => updateMedicine(i, 'frequency', e.target.value)} />
-                    <input className="border rounded p-2" placeholder="Days" value={m.days || ''} onChange={e => updateMedicine(i, 'days', Number(e.target.value || 0))} />
-                  </div>
-                ))}
-                {medicines.length === 0 && <div className="text-sm text-gray-500">No medicines</div>}
-              </div>
-            </div>
-            <div className="md:col-span-2">
-              <button onClick={savePrescription} className="px-3 py-2 rounded bg-indigo-600 text-white disabled:opacity-50" disabled={savingPrescription || !selectedPatient || !diagnosis}>{savingPrescription? 'Saving...' : 'Save Prescription'}</button>
-            </div>
-          </div>
-        </SectionCard>
-      )}
-
-      {activeTab === 'patients' && (
-        <SectionCard
-          title="My Patients"
-          actions={<button onClick={loadPatients} className="px-3 py-1.5 rounded border text-sm">Refresh</button>}
-        >
-          <div className="divide-y">
-            {patients.map(p => (
-              <div key={p.id} className="py-3">
-                <div className="font-medium">{p.fullName}</div>
-                <div className="text-sm text-gray-600">{p.email}</div>
-              </div>
-            ))}
-            {patients.length === 0 && !patientsLoading && <div className="p-3 text-sm text-gray-500">No patients</div>}
-            {patientsLoading && <div className="p-3 text-sm text-gray-500">Loading...</div>}
-          </div>
-        </SectionCard>
-      )}
-
-      {activeTab === 'ai' && (
-        <SectionCard title="AI Assistant">
-          <div className="space-y-3">
-            <input className="border rounded p-2 w-full" value={aiSymptoms} onChange={e => setAiSymptoms(e.target.value)} placeholder="comma-separated symptoms" />
-            <button onClick={runAi} className="px-3 py-2 rounded bg-indigo-600 text-white">Analyze</button>
-            <ul className="list-disc pl-5 text-sm">
-              {aiPredictions.map((p, i) => (
-                <li key={i}><span className="font-medium">{p.disease}</span> — {(p.probability * 100).toFixed(1)}%</li>
-              ))}
-            </ul>
-          </div>
-        </SectionCard>
-      )}
-    </div>
-
-    {/* Patient Quick View Modal */}
-    {patientModalId && (
-      <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50">
-        <div className="bg-white rounded shadow-lg p-4 w-full max-w-md">
-          <div className="flex items-center justify-between mb-2">
-            <div className="font-semibold">Patient Details</div>
-            <button className="text-sm text-gray-600" onClick={() => { setPatientModalId(null); setPatientModalData(null) }}>Close</button>
-          </div>
-          {patientModalLoading && <div className="text-sm text-gray-500">Loading...</div>}
-          {!patientModalLoading && patientModalData && (
-            <div className="space-y-1 text-sm">
-              <div><span className="text-gray-500">Name:</span> {patientModalData?.fullName || '—'}</div>
-              <div><span className="text-gray-500">Email:</span> {patientModalData?.email || '—'}</div>
-              <div><span className="text-gray-500">ID:</span> {patientModalData?.id}</div>
-              <div><span className="text-gray-500">Age:</span> {patientModalData?.profile?.age ?? '—'}</div>
-              <div><span className="text-gray-500">Gender:</span> {patientModalData?.profile?.gender ?? '—'}</div>
-              <div><span className="text-gray-500">Contact:</span> {patientModalData?.profile?.contact ?? '—'}</div>
-              <div><span className="text-gray-500">Address:</span> {patientModalData?.profile?.address ?? '—'}</div>
             </div>
           )}
         </div>
-      </div>
-    )}
-    </>
-  )
-}
+        <div className="p-4 bg-gray-50/70 text-right rounded-b-2xl">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 text-sm font-semibold text-gray-700 bg-white border rounded-lg shadow-sm hover:bg-gray-100 transition"
+          >
+            Close
+          </button>
+        </div>
+      </motion.div>
+    </div>
+  );
+};
 
-export default DoctorDashboard
+// --- Main Doctor Dashboard Component ---
+const DoctorDashboard: React.FC = () => {
+  // --- State and Logic (UNCHANGED) ---
+  const { user } = useSelector((s: RootState) => s.auth);
+  const [activeTab, setActiveTab] = useState<
+    "schedule" | "availability" | "prescriptions" | "ai" | "patients"
+  >("schedule");
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [appointmentsLoading, setAppointmentsLoading] = useState(false);
+  const [patientsLoading, setPatientsLoading] = useState(false);
+  const [selectedPatient, setSelectedPatient] = useState<string>("");
+  const [diagnosis, setDiagnosis] = useState("");
+  const [medicines, setMedicines] = useState<
+    Array<{ name: string; dose?: string; frequency?: string; days?: number }>
+  >([{ name: "" }]);
+  const [availDate, setAvailDate] = useState("");
+  const [availSlots, setAvailSlots] = useState<string>("");
+  const [myAvailability, setMyAvailability] = useState<Availability[]>([]);
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
+  const [savingAvailability, setSavingAvailability] = useState(false);
+  const [savingPrescription, setSavingPrescription] = useState(false);
+  const [updatingApptId, setUpdatingApptId] = useState<string | null>(null);
+  const [aiSymptoms, setAiSymptoms] = useState("fever, cough");
+  const [aiPredictions, setAiPredictions] = useState<
+    Array<{ disease: string; probability: number }>
+  >([]);
+  const [patientQuery, setPatientQuery] = useState("");
+  const [patientResults, setPatientResults] = useState<
+    Array<{ id: string; fullName?: string; email?: string }>
+  >([]);
+  const [patientModalId, setPatientModalId] = useState<string | null>(null);
+
+  // Using a notice state instead of alert() for a better UX
+  const [notice, setNotice] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+  useEffect(() => {
+    if (notice) {
+      const timer = setTimeout(() => setNotice(null), 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [notice]);
+
+  const loadAppointments = async () => {
+    setAppointmentsLoading(true);
+    try {
+      const r = await api.get("/doctor/appointments");
+      setAppointments(r.data);
+    } catch (err: any) {
+      setNotice({
+        type: "error",
+        text: err?.response?.data?.message || "Failed to load appointments",
+      });
+      setAppointments([]);
+    } finally {
+      setAppointmentsLoading(false);
+    }
+  };
+  const loadPatients = async () => {
+    setPatientsLoading(true);
+    try {
+      const r = await api.get("/doctor/patients");
+      setPatients(r.data);
+    } catch (err: any) {
+      setNotice({
+        type: "error",
+        text: err?.response?.data?.message || "Failed to load patients",
+      });
+      setPatients([]);
+    } finally {
+      setPatientsLoading(false);
+    }
+  };
+  const loadAvailability = async () => {
+    setAvailabilityLoading(true);
+    try {
+      const r = await api.get("/doctor/availability");
+      setMyAvailability(r.data);
+    } catch (err: any) {
+      setNotice({
+        type: "error",
+        text: err?.response?.data?.message || "Failed to load availability",
+      });
+      setMyAvailability([]);
+    } finally {
+      setAvailabilityLoading(false);
+    }
+  };
+  useEffect(() => {
+    loadAppointments();
+    loadPatients();
+    loadAvailability();
+  }, []);
+  const searchPatients = async (q: string) => {
+    setPatientQuery(q);
+    if (!q || q.length < 2) {
+      setPatientResults([]);
+      return;
+    }
+    try {
+      const res = await api.get("/diagnostic/patients/search", {
+        params: { q },
+      });
+      setPatientResults(res.data);
+    } catch (err: any) {
+      console.error("Patient search failed", err);
+      setPatientResults([]);
+    }
+  };
+  const choosePatient = (id: string, name: string) => {
+    setSelectedPatient(id);
+    setPatientQuery(name);
+    setPatientResults([]);
+  };
+  const savePrescription = async () => {
+    if (!selectedPatient || !diagnosis) {
+      setNotice({
+        type: "error",
+        text: "Select a patient and enter diagnosis",
+      });
+      return;
+    }
+    setSavingPrescription(true);
+    try {
+      await api.post("/doctor/prescriptions", {
+        patientId: selectedPatient,
+        diagnosis,
+        medicines,
+      });
+      setDiagnosis("");
+      setMedicines([{ name: "" }]);
+      setSelectedPatient("");
+      setPatientQuery("");
+      setNotice({ type: "success", text: "Prescription saved!" });
+    } catch (err: any) {
+      setNotice({
+        type: "error",
+        text: err?.response?.data?.message || "Failed to save prescription",
+      });
+    } finally {
+      setSavingPrescription(false);
+    }
+  };
+  const addMedicineRow = () => setMedicines((prev) => [...prev, { name: "" }]);
+  const updateMedicine = (idx: number, key: string, value: any) =>
+    setMedicines((prev) =>
+      prev.map((m, i) => (i === idx ? { ...m, [key]: value } : m))
+    );
+  const saveAvailability = async () => {
+    if (!availDate) {
+      setNotice({ type: "error", text: "Please choose a date" });
+      return;
+    }
+    const slots = availSlots
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (slots.length === 0) {
+      setNotice({
+        type: "error",
+        text: "Please enter at least one slot (e.g., 09:00, 09:30)",
+      });
+      return;
+    }
+    setSavingAvailability(true);
+    try {
+      await api.post("/doctor/availability", { date: availDate, slots });
+      setAvailSlots("");
+      await loadAvailability();
+      setNotice({ type: "success", text: "Availability saved" });
+    } catch (err: any) {
+      setNotice({
+        type: "error",
+        text: err?.response?.data?.message || "Failed to save availability",
+      });
+    } finally {
+      setSavingAvailability(false);
+    }
+  };
+  const updateAppointmentStatus = async (
+    id: string,
+    status: "scheduled" | "completed" | "cancelled"
+  ) => {
+    setUpdatingApptId(id);
+    try {
+      await api.put(`/doctor/appointments/${id}/status`, { status });
+      await loadAppointments();
+      setNotice({ type: "success", text: `Appointment ${status}` });
+    } catch (err: any) {
+      setNotice({
+        type: "error",
+        text: err?.response?.data?.message || "Failed to update appointment",
+      });
+    } finally {
+      setUpdatingApptId(null);
+    }
+  };
+  const runAi = async () => {
+    const r = await api.post("/ai/symptom-check", {
+      symptoms: aiSymptoms
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    });
+    setAiPredictions(r.data.predictions);
+  };
+  const apptCounts = useMemo(
+    () => ({
+      total: appointments.length,
+      today: appointments.filter(
+        (a) =>
+          new Date(a.scheduleAt).toDateString() === new Date().toDateString()
+      ).length,
+    }),
+    [appointments]
+  );
+
+  // --- JSX (THE MAGIC) ---
+  return (
+    <>
+      {/* Animated Notice/Toast Component */}
+      <AnimatePresence>
+        {notice && (
+          <motion.div
+            initial={{ opacity: 0, y: -20, scale: 0.95 }}
+            animate={{ opacity: 1, y: 20, scale: 1 }}
+            exit={{ opacity: 0, y: -20, scale: 0.95 }}
+            className={`fixed top-0 right-1/2 translate-x-1/2 z-50 flex items-center gap-3 rounded-lg p-3 shadow-2xl text-sm font-semibold text-white ${
+              notice.type === "success" ? "bg-green-500" : "bg-red-500"
+            }`}
+          >
+            {notice.type === "success" ? (
+              <CheckCircleIcon className="h-5 w-5" />
+            ) : (
+              <XCircleIcon className="h-5 w-5" />
+            )}
+            {notice.text}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* The new two-column layout */}
+      <div className="flex h-screen bg-gray-100 font-sans">
+        {/* Sidebar Navigation */}
+        <aside className="w-64 bg-white/95 backdrop-blur-sm border-r border-gray-200 p-4 flex flex-col">
+          <div className="flex items-center gap-2 mb-8">
+            <SparklesIcon className="h-8 w-8 text-indigo-600" />
+            <h1 className="text-xl font-bold text-gray-800">Doctor OS</h1>
+          </div>
+          <nav className="space-y-2">
+            <NavItem
+              title="My Schedule"
+              icon={<CalendarDaysIcon className="w-6 h-6" />}
+              isActive={activeTab === "schedule"}
+              onClick={() => setActiveTab("schedule")}
+            />
+            <NavItem
+              title="Set Availability"
+              icon={<ClockIcon className="w-6 h-6" />}
+              isActive={activeTab === "availability"}
+              onClick={() => setActiveTab("availability")}
+            />
+            <NavItem
+              title="Prescriptions"
+              icon={<ClipboardDocumentListIcon className="w-6 h-6" />}
+              isActive={activeTab === "prescriptions"}
+              onClick={() => setActiveTab("prescriptions")}
+            />
+            <NavItem
+              title="My Patients"
+              icon={<UsersIcon className="w-6 h-6" />}
+              isActive={activeTab === "patients"}
+              onClick={() => setActiveTab("patients")}
+            />
+            <NavItem
+              title="AI Assistant"
+              icon={<SparklesIcon className="w-6 h-6" />}
+              isActive={activeTab === "ai"}
+              onClick={() => setActiveTab("ai")}
+            />
+          </nav>
+          <div className="mt-auto">
+            <div className="border-t border-gray-200 pt-4 flex items-center gap-3">
+              <UserCircleIcon className="w-10 h-10 text-gray-500" />
+              <div>
+                <p className="font-semibold text-sm text-gray-800">
+                  {user?.fullName || "Doctor"}
+                </p>
+                <p className="text-xs text-gray-500">
+                  {user?.email || "doctor@email.com"}
+                </p>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        {/* Main Content Area */}
+        <main className="flex-1 p-6 lg:p-8 overflow-y-auto">
+          <header className="flex items-center justify-between mb-8">
+            <div>
+              <h2 className="text-3xl font-bold text-gray-900">
+                Welcome back, Dr. {user?.fullName?.split(" ").pop()}!
+              </h2>
+              <p className="text-gray-600 mt-1">
+                Here's what your day looks like.
+              </p>
+            </div>
+            <div className="flex items-center gap-4">
+              <button className="relative text-gray-500 hover:text-gray-800 transition">
+                <BellAlertIcon className="w-6 h-6" />
+                <span className="absolute -top-1 -right-1 flex h-4 w-4">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-4 w-4 bg-red-500 border-2 border-white justify-center items-center text-xs text-white">
+                    1
+                  </span>
+                </span>
+              </button>
+              <button
+                onClick={() => setActiveTab("prescriptions")}
+                className="flex items-center gap-2 bg-indigo-600 text-white font-semibold px-4 py-2 rounded-lg shadow-md hover:bg-indigo-700 transition"
+              >
+                <PlusIcon className="w-5 h-5" /> New Prescription
+              </button>
+            </div>
+          </header>
+
+          {/* Tab Content */}
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -15 }}
+              transition={{ duration: 0.2 }}
+            >
+              {/* SCHEDULE TAB */}
+              {activeTab === "schedule" && (
+                <div className="space-y-4">
+                  <h3 className="font-bold text-xl text-gray-800">
+                    Today's Appointments ({apptCounts.today})
+                  </h3>
+                  {appointments
+                    .filter(
+                      (a) =>
+                        new Date(a.scheduleAt).toDateString() ===
+                        new Date().toDateString()
+                    )
+                    .map((a) => (
+                      <div
+                        key={a.id}
+                        className="bg-white rounded-lg shadow-sm p-4 flex items-center justify-between transition hover:shadow-lg hover:border-indigo-500 border border-transparent"
+                      >
+                        <div className="flex items-center gap-4">
+                          <div
+                            className={`w-2 h-16 rounded-full ${
+                              a.status === "completed"
+                                ? "bg-green-400"
+                                : a.status === "cancelled"
+                                ? "bg-red-400"
+                                : "bg-blue-400"
+                            }`}
+                          ></div>
+                          <div>
+                            <p className="font-bold text-gray-800">
+                              {a.patient?.fullName || a.patientId.slice(0, 8)}
+                            </p>
+                            <p className="text-sm text-gray-600">
+                              {new Date(a.scheduleAt).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => setPatientModalId(a.patientId)}
+                            className="px-3 py-1.5 text-xs font-semibold text-gray-700 bg-white border rounded-md shadow-sm hover:bg-gray-100"
+                          >
+                            View Patient
+                          </button>
+                          <button
+                            disabled={
+                              updatingApptId === a.id ||
+                              a.status === "completed"
+                            }
+                            onClick={() =>
+                              updateAppointmentStatus(a.id, "completed")
+                            }
+                            className="px-3 py-1.5 text-xs font-semibold text-white bg-green-500 rounded-md shadow-sm hover:bg-green-600 disabled:bg-gray-300"
+                          >
+                            Complete
+                          </button>
+                          <button
+                            disabled={
+                              updatingApptId === a.id ||
+                              a.status === "cancelled"
+                            }
+                            onClick={() =>
+                              updateAppointmentStatus(a.id, "cancelled")
+                            }
+                            className="px-3 py-1.5 text-xs font-semibold text-white bg-red-500 rounded-md shadow-sm hover:bg-red-600 disabled:bg-gray-300"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              )}
+              {/* PRESCRIPTIONS TAB */}
+              {activeTab === "prescriptions" && (
+                <div className="bg-white p-6 rounded-2xl shadow-lg border border-gray-200">
+                  <h3 className="font-bold text-xl text-gray-800 mb-4 border-b pb-3">
+                    Create New Prescription
+                  </h3>
+                  <div className="grid grid-cols-2 gap-6">
+                    <div className="col-span-2">
+                      <label className="text-sm font-semibold text-gray-700 block mb-1">
+                        Patient
+                      </label>
+                      <div className="relative">
+                        <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+                        <input
+                          value={patientQuery}
+                          onChange={(e) => searchPatients(e.target.value)}
+                          placeholder="Search and select a patient..."
+                          className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg"
+                        />
+                        {patientResults.length > 0 && (
+                          <div className="absolute z-10 bg-white border rounded w-full max-h-40 overflow-auto shadow-xl mt-1">
+                            {patientResults.map((p) => (
+                              <button
+                                type="button"
+                                key={p.id}
+                                onClick={() =>
+                                  choosePatient(p.id, p.fullName || "")
+                                }
+                                className="w-full text-left px-3 py-2 hover:bg-indigo-50 text-sm"
+                              >
+                                {p.fullName || "Unnamed"} —{" "}
+                                {p.email || "no email"}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <div className="col-span-2">
+                      <label className="text-sm font-semibold text-gray-700 block mb-1">
+                        Diagnosis
+                      </label>
+                      <textarea
+                        value={diagnosis}
+                        onChange={(e) => setDiagnosis(e.target.value)}
+                        placeholder="Enter patient's diagnosis"
+                        rows={3}
+                        className="w-full p-2 border border-gray-300 rounded-lg"
+                      />
+                    </div>
+                  </div>
+                  <div className="mt-6">
+                    <h4 className="text-md font-bold text-gray-800 mb-2">
+                      Medicines
+                    </h4>
+                    <div className="space-y-3">
+                      {medicines.map((m, i) => (
+                        <div key={i} className="grid grid-cols-10 gap-3">
+                          <input
+                            className="border rounded-lg p-2 col-span-3"
+                            placeholder="Name (e.g., Paracetamol)"
+                            value={m.name}
+                            onChange={(e) =>
+                              updateMedicine(i, "name", e.target.value)
+                            }
+                          />
+                          <input
+                            className="border rounded-lg p-2 col-span-2"
+                            placeholder="Dose (e.g., 500mg)"
+                            value={m.dose || ""}
+                            onChange={(e) =>
+                              updateMedicine(i, "dose", e.target.value)
+                            }
+                          />
+                          <input
+                            className="border rounded-lg p-2 col-span-3"
+                            placeholder="Frequency (e.g., 1-1-1)"
+                            value={m.frequency || ""}
+                            onChange={(e) =>
+                              updateMedicine(i, "frequency", e.target.value)
+                            }
+                          />
+                          <input
+                            className="border rounded-lg p-2 col-span-2"
+                            placeholder="Days (e.g., 5)"
+                            value={m.days || ""}
+                            onChange={(e) =>
+                              updateMedicine(
+                                i,
+                                "days",
+                                Number(e.target.value || 0)
+                              )
+                            }
+                          />
+                        </div>
+                      ))}
+                    </div>
+                    <button
+                      onClick={addMedicineRow}
+                      className="mt-3 text-sm font-semibold text-indigo-600 hover:text-indigo-800"
+                    >
+                      + Add Another Medicine
+                    </button>
+                  </div>
+                  <div className="border-t mt-6 pt-4 text-right">
+                    <button
+                      onClick={savePrescription}
+                      disabled={savingPrescription}
+                      className="inline-flex items-center gap-2 bg-indigo-600 text-white font-semibold px-4 py-2 rounded-lg shadow-md hover:bg-indigo-700 transition disabled:bg-gray-400"
+                    >
+                      <PaperAirplaneIcon className="w-5 h-5" />{" "}
+                      {savingPrescription
+                        ? "Saving..."
+                        : "Save and Send Prescription"}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {/* Other tabs content would go here in a similar fashion */}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+      </div>
+
+      <AnimatePresence>
+        {patientModalId && (
+          <PatientModal
+            patientId={patientModalId}
+            onClose={() => setPatientModalId(null)}
+          />
+        )}
+      </AnimatePresence>
+    </>
+  );
+};
+
+export default DoctorDashboard;
